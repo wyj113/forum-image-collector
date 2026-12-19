@@ -7,18 +7,19 @@ The extension has no telemetry, advertising SDK, account database, hosted upload
 - `activeTab`: inspect the page after the user clicks the extension.
 - `scripting`: execute the scoped DOM reader in that page or an authorized temporary tab.
 - `downloads`: save selected images and monitor their completion.
+- `declarativeNetRequestWithHostAccess`: some file servers refuse requests without a Referer, and extension pages send none. For requests from the panel tab only, to file hosts the panel itself requests, a session rule sets the Referer to the origin of the page the file belongs to (its image-host page, else the forum page) — what a browser sends when the picture is shown there. It takes effect only on origins the user has granted, changes no other header, and is cleared with the browser session.
 
 ## Optional site access
 
 The manifest declares `https://*/*` as an **optional** capability, not mandatory all-site access. Click handlers request only the exact origins needed for the chosen operation. Denial stops that operation. Background page reads and image fetches check the relevant grant.
 
-Image CDNs may use a different origin from the forum and need an additional grant. The download action requests the origins of the selected images; if an origin is still missing, the attempt reports it and another user click can request it. File fetch redirects are rejected. Optional grants remain in Chrome until revoked or the extension is removed; removing site access in Chrome may require granting it again on a future operation.
+Image CDNs may use a different origin from the forum or viewer and need an additional grant. If a refreshed image URL introduces another origin, the first attempt reports missing access; another user click can request it. File fetch redirects are rejected. Optional grants remain in Chrome until revoked or the extension is removed; removing site access in Chrome may require granting it again on a future operation.
 
 This design follows the [Chrome permissions API](https://developer.chrome.com/docs/extensions/reference/api/permissions), including user-gesture requirements for permission prompts.
 
 ## What stays local
 
-Lists of collected items, selection state, file fingerprints and page-resume buffers are held in the open panel's memory. Closing it clears them. The interface language choice (`zh` or `en`) alone is saved in extension-origin localStorage and survives panel closure; it does not store browsing content. Browser language is used only when there is no valid saved preference. No extra extension permission is required. Downloaded files and Chrome download records remain in the user's browser/download location. No persistent browsing-history database is created by the extension.
+Lists of collected items, selection state, file fingerprints and page-resume buffers are held in the open panel's memory. Closing it clears them. Downloaded files and Chrome download records remain in the user's browser/download location. No persistent browsing-history database is created by the extension.
 
 ## Network activity
 

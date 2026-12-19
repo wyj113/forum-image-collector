@@ -32,7 +32,7 @@ test('one page thread is valid; bad pagination and wrong documents are not silen
 });
 
 let thread={};try{thread=await import('../extension/thread.js');}catch(error){if(error.code!=='ERR_MODULE_NOT_FOUND')throw error;}
-const result=(page,total=3)=>({ready:true,url:base+(page===1?'':`page-${page}`),posts:1,items:[],thread:{baseUrl:base,page,total,nextUrl:page<total?base+`page-${page+1}`:'',error:''}});
+const result=(page,total=3)=>({ready:true,url:base+(page===1?'':`page-${page}`),posts:1,items:[],albums:[],thread:{baseUrl:base,page,total,nextUrl:page<total?base+`page-${page+1}`:'',error:''}});
 test('whole thread collection starts at page one, is sequential, stops and resumes without rescanning',async()=>{
   assert.equal(typeof thread.collectThread,'function');
   const state={baseUrl:base,nextPage:1,total:3};const read=[],merged=[];let stop=false;

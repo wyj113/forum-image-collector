@@ -14,4 +14,5 @@ export class FingerprintCache {
   }
 }
 
-export const fingerprintKey=item=>item.original;
+// Signed Gallery URLs change; its file page is the stable identity.
+export const fingerprintKey=item=>item.kind==='gallery-file' ? item.source : item.original;

@@ -25,7 +25,6 @@ test('panel selection: modifiers, checkboxes, ranges, disabled items, anchors an
   const until=async condition=>{for(let i=0;i<100;i++){if(condition())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI did not settle');};
   try{
     globalThis.chrome.permissions={request:async()=>true,contains:async()=>true};
-    dom.window.localStorage.setItem('fic.language','zh');
     await import('../extension/panel.js');
     await until(()=>cards().length===6);
     $('clear').click();

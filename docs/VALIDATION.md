@@ -1,30 +1,34 @@
-# Verification status / 验证状态
+# 移交验证记录
 
-Release: **3.0.0**.
+日期：2026-09-27。版本：2.0.0 public edition。
 
-This document records project checks only. It contains no maintainer identity, personal path, device details or local machine configuration.
+## 已执行
 
-## Automated checks
+- 环境：Windows，Node.js 25.8.1、Python 3.14.3。
+- `npm ci --ignore-scripts --no-audit --no-fund`：成功恢复锁定的开发依赖。
+- `npm test`：48 项通过，0 失败。覆盖正文过滤、原图解析、权限拒绝和重试、多选、指纹去重、有限并发、停止续扫、临时标签清理及下载失败处理。
+- `npm run check`：通过。检查清单权限、版本一致性、运行时代码语法、必要文档、个人路径和私钥标记。
+- 独立代码审查发现的打包范围及原图页 origin 核对问题已修正；新增测试拒绝不同子域、端口或协议的原图页。
 
-- JavaScript regression suite: **47 passed**, including extraction, origin permissions, ordered thread collection, selection, exact-file deduplication, bounded concurrency, download completion, filtering and retries.
-- Localization tests cover browser-language defaults, saved preferences, unavailable local storage, nested progress/errors, accessible labels, image-type labels and language changes during active downloads. Source titles and filenames remain unchanged.
-- Source checks validate extension permissions, matching versions, module syntax and required documents, and scan for personal-path/private-key markers. This is not a complete security audit.
-- Python suite: **2 passed**, covering stable packaging, source-archive rebuilding, checksums, exclusion of unrelated files, and draft-release behavior with mocked external CLI boundaries.
-- Chinese and English previews use synthetic data. Desktop and narrow layouts are checked for overflow. Preview rendering is not a live-extension end-to-end test.
+## 打包与交接
 
-## Release artifacts
+`python tools/package.py` 生成扩展、源码、Mac 接续三个 ZIP，以及 `dist/SHA256SUMS.txt`。源码采用明确文件清单；增加源码文件时也需要更新清单。打包程序检查 ZIP 完整性、路径及禁止包含的目录。
 
-The extension, source and optional Mac handoff archives are built from explicit file lists. Generated packages exclude Git metadata, installed dependencies, local previews, browser profiles, downloaded media and unrelated files. Stable ZIP metadata avoids embedding original filesystem timestamps or permissions.
+Mac 接续包在根目录提供 `START_HERE.md`，项目目录中提供完整源码、测试、锁文件和本文档。安装包在 `install/`。不包含开发依赖、浏览器会话、原照片、旧工作记录或个人归档。
 
-Identical input bytes are reproducible within the same Python/zlib toolchain; byte identity across different compression-library versions is not guaranteed.
+## 尚未验证
 
-## Not verified or executed
+- Mac 实机与 Node 22 环境。当前测试在 Windows / Node 25 上通过，不能据此宣称 Mac 验证已完成。
+- Chrome 实际权限弹窗、真实跨域登录、生产站点整帖下载。自动测试使用合成页面和 Chrome API 替身。
+- GitHub Actions 在线运行、GitHub 发布及商店审核。本项目尚未实际上传。
 
-- Real Chrome permission prompts, cross-origin login sessions and production-site full-thread downloads still require the [manual browser checklist](SMOKE_TEST.md).
-- For online cross-platform results, see the repository’s Actions history. The local checks above do not imply every cloud run has passed.
-- GitHub publication and Chrome Web Store approval are separate. No Chrome Web Store submission has been performed.
-- Layout support remains limited to the documented forum adapters and directly linked images. Closing the panel does not preserve collection progress; only the interface-language preference persists.
+## 2.1.0 文件夹页模板（2026-10-09）
 
-## 中文说明
+- 环境：Windows，Node.js 25.8.1。`npm test` 54 项通过，0 失败；`npm run check` 通过；`python tools/package.py` 生成 2.1.0 的三个 ZIP。
+- 新增 `tests/folder.test.js` 与 `tests/folder-panel.test.js`，使用合成页面与示例域名。故意去掉 UUID 核对、条目与下载按钮一致性、文件夹页无楼层放行三项检查时，对应测试均失败。
+- 在浏览器中把 `scanFolder` 与 `readDetailImage` 原样注入一个公开的真实文件夹部署（不在仓库中记录）：9 页共 196 个图片条目全部读出、无重复，与页面显示数量一致；每页页码、总页数和下一页链接正确，超出范围的页被拒绝。文件页读出的原图与站点下载按钮指向同一存储文件，HEAD 请求返回 200、`image/jpeg`，无跳转，大小与详情一致。
+- 观察到原图签名约 30 分钟过期，同一文件固定在某个存储域名，不同文件可能使用不同存储域名。
 
-本记录只说明项目测试结果，不记录维护者身份、个人路径、设备或本机配置。自动化测试与合成截图不能代替真实网站的登录、权限和下载验证。公开包不包含本地运行日志、浏览器资料或私人图片。
+**尚未验证：** 未在 Chrome 中加载扩展完整运行文件夹流程，包括权限弹窗、后台标签解析 196 个文件页，以及 60～70 MB 单文件的实际下载与解码耗时和内存占用。以上浏览器检查只运行读取函数，不代表扩展端到端已通过。
+
+下一位维护者应先运行 `bash tools/mac-check.sh`，再按 `docs/MAC_HANDOFF.md` 执行浏览器实测。网站布局支持范围见 `docs/ADAPTERS.md`。

@@ -1,17 +1,25 @@
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Forum threads and file folders share ordered collection; only their page URLs differ.
+const layouts={
+  thread:{base:/^https:\/\/[^/?#]+\/threads\/[^/?#]+\/$/,url:(base,page)=>base+(page===1?'':`page-${page}`)},
+  folder:{base:/^https:\/\/[^/?#]+\/f\/[\w-]+$/,url:(base,page)=>base+(page===1?'':`?page=${page}`)},
+};
+export const pageUrl=(state,page)=>layouts[state.layout||'thread'].url(state.baseUrl,page);
 
 // State belongs to the panel so completed pages survive stop/retry within it.
 export async function collectThread(state,{readPage,onPage,concurrency=1,shouldStop=()=>false,onProgress=()=>{},pause=()=>delay(1200)}) {
-  if(!/^https:\/\/[^/?#]+\/threads\/[^/?#]+\/$/.test(state.baseUrl))throw Error('无效的帖子地址');
+  const folder=state.layout==='folder';
+  if(!layouts[state.layout||'thread']?.base.test(state.baseUrl))throw Error('无效的分页地址');
   const limit=Math.min(4,Math.max(1,Math.floor(Number(concurrency))||1));
   const pending=state.pendingPages ||= new Map();
   function validate(data,page,total){
     const thread=data?.thread;
-    if(!data?.ready||!data.posts||!thread)throw Error('未能读取正文，请检查登录或验证页面');
+    // Folder pages have no posts; a page whose files are all non-images is still valid.
+    if(!data?.ready||!thread||(!folder&&!data.posts))throw Error('未能读取页面内容，请检查登录或验证页面');
     if(thread.baseUrl!==state.baseUrl||thread.page!==page)throw Error('跳转到了其他页面，已停止');
     if(thread.error)throw Error(thread.error);
     if(!Number.isSafeInteger(thread.total)||thread.total<page)throw Error('页码异常');
-    if(page<Math.max(total,thread.total)&&thread.nextUrl!==state.baseUrl+`page-${page+1}`)throw Error('缺少正确的下一页链接');
+    if(page<Math.max(total,thread.total)&&thread.nextUrl!==pageUrl(state,page+1))throw Error('缺少正确的下一页链接');
   }
   while(!state.complete && !shouldStop()){
     const pages=[];
@@ -21,7 +29,7 @@ export async function collectThread(state,{readPage,onPage,concurrency=1,shouldS
     // active tab to finish/close before exposing stop or failure to the panel.
     const results=await Promise.all(pages.map(async page=>{
       try{
-        const data=await readPage(state.baseUrl+(page===1?'':`page-${page}`));
+        const data=await readPage(pageUrl(state,page));
         validate(data,page,state.total);pending.set(page,data);return null;
       }catch(error){return Error(`第 ${page} 页：${error.message}`);}
     }));

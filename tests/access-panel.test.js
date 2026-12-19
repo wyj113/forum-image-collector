@@ -14,7 +14,6 @@ test('denied access does not fetch or save; a later explicit click retries witho
   const $=id=>dom.window.document.getElementById(id);
   const until=async condition=>{for(let i=0;i<100;i++){if(condition())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('UI did not settle');};
   try{
-    dom.window.localStorage.setItem('fic.language','zh');
     await import('../extension/panel.js?permission-denied');await until(()=>$('grid').children.length===1);
     $('download').click();await until(()=>!$('rescan').disabled);
     assert.equal(reads,0);assert.equal(saved,0);assert.match($('status').textContent,/未获得/);

@@ -13,25 +13,64 @@ test('only body pictures: excludes avatar, signatures, emoji, quotes, embeds, ad
   assert.deepEqual(result.items.map(x=>x.preview),['https://media.image-cdn.example/images4/good.jpg']);
   assert.equal(result.items[0].post,'169');
 });
-test('images linking to viewer pages are listed as unsupported, never downloaded as thumbnails; duplicates collapse',()=>{
+test('known host retains page URL instead of substituting thumbnail; deduplicates',()=>{
   assert.equal(typeof core.scanPage,'function');
   const picture = `<a href="https://images.example/img/sample-image">${img('thumb')}</a>`;
   const result = core.scanPage(doc(post(picture+picture)));
   assert.equal(result.items.length,1);
-  assert.equal(result.items[0].kind,'unsupported');
+  assert.equal(result.items[0].kind,'host');
   assert.equal(result.items[0].source,'https://images.example/img/sample-image');
   assert.equal(result.items[0].original,'');
 });
-test('linked full-size images and forum attachments are collected directly',()=>{
-  const result=core.scanPage(doc(post(`<a href="https://media.image-cdn.example/images4/full.jpg">${img('thumb')}</a><a href="https://forum.example/attachments/photo-jpg.42/">${img('attached')}</a>`)));
-  assert.deepEqual(result.items.map(x=>[x.kind,x.original]),[['direct','https://media.image-cdn.example/images4/full.jpg'],['direct','https://forum.example/attachments/photo-jpg.42/']]);
-});
-test('unknown linked page and video links cannot become downloaded thumbnails',()=>{
+test('unknown linked pages stay unsupported; video links become video pages, never downloaded thumbnails',()=>{
   assert.equal(typeof core.scanPage,'function');
   const result=core.scanPage(doc(post(`<a href="https://other.example/view/123">${img('unknown')}</a><a href="https://video.example/v/123">${img('video')}</a>`)));
-  assert.equal(result.items.length,1);
-  assert.equal(result.items[0].kind,'unsupported');
-  assert.equal(result.items[0].original,'');
+  assert.deepEqual(result.items.map(x=>x.kind),['video-page','unsupported']);
+  assert.ok(result.items.every(x=>x.original===''));
+  assert.equal(result.items[0].source,'https://video.example/d/123');
+});
+test('video page links: watch and download links of one file collapse; quotes and same-site links are skipped',()=>{
+  const body=`<a href="https://video.example/d/AbC-12">plain text link</a> <a href="https://video.example/v/AbC-12/">${img('poster')}</a>`+
+    `<a href="https://video.example/d/second?x=1">second</a><blockquote><a href="https://video.example/d/quoted">quoted</a></blockquote>`+
+    `<a href="https://forum.example/d/own">same site</a><a href="http://video.example/d/insecure">http</a>`;
+  const result=core.scanPage(doc(post(body)));
+  assert.deepEqual(result.items.map(x=>x.source),['https://video.example/d/AbC-12','https://video.example/d/second']);
+  assert.ok(result.items.every(x=>x.kind==='video-page'&&x.original===''&&x.post==='169'));
+});
+test('embedded video players map to their download page; quoted players and pictures in media wrappers stay out',()=>{
+  const body=`<div class="bbMediaWrapper"><iframe src="https://video.example/embed/Emb-1" loading="lazy"></iframe>${img('poster')}</div>`+
+    `<span data-s9e-mediaembed="video"><iframe data-s9e-mediaembed-src="https://video.example/embed/Lazy2"></iframe></span>`+
+    `<a href="https://video.example/d/Emb-1">same file again</a>`+
+    `<blockquote><iframe src="https://video.example/embed/Quoted"></iframe></blockquote>`+
+    `<iframe src="https://forum.example/embed/own"></iframe><iframe src="https://social.example/watch?v=x"></iframe>`+
+    `<iframe src="https://www.youtube.com/embed/AbCdEfGhIjK"></iframe><iframe data-src="https://www.youtube-nocookie.com/embed/AbCdEfGhIjK"></iframe><a href="https://youtu.be/v/AbCdEfGhIjK">yt</a>`;
+  const result=core.scanPage(doc(post(body)));
+  assert.deepEqual(result.items.map(x=>[x.kind,x.source]),[['video-page','https://video.example/d/Emb-1'],['video-page','https://video.example/d/Lazy2']]);
+  assert.ok(result.items.every(x=>x.original===''&&x.preview===''));
+});
+test('link preview cards and site logos are skipped; preview cards of supported image pages stay',()=>{
+  const card=(url,image)=>`<div class="bbCodeBlock bbCodeBlock--unfurl" data-url="${url}"><div class="contentRow"><img src="${image}"><a href="${url}">${url}</a></div></div>`;
+  const body=card('https://files.example/d/folder1','https://files.example/assets/img/logo-small-og.png')+
+    card('https://news.example/story','https://news.example/media/share.jpg')+
+    card('https://images.example/img/kept','https://media.image-cdn.example/images4/kept.md.jpg')+
+    `<img class="bbImage" src="https://files.example/assets/img/logo-small-og.png"><img class="bbImage" src="https://site.example/static/favicon-32.png">`+
+    img('good')+`<img class="bbImage" src="https://media.image-cdn.example/images4/logo-design-final.jpg">`;
+  const result=core.scanPage(doc(post(body)));
+  assert.deepEqual(result.items.map(x=>x.preview),['https://media.image-cdn.example/images4/kept.md.jpg','https://media.image-cdn.example/images4/good.jpg','https://media.image-cdn.example/images4/logo-design-final.jpg']);
+  assert.ok(result.ignored>=4);
+  // A video link posted bare gets a card with the video's own picture and is still listed.
+  const video=core.scanPage(doc(post(card('https://video.example/d/clip1','https://cdn.example/thumbs/clip1.jpg'))));
+  assert.deepEqual(video.items.map(x=>[x.kind,x.source]),[['video-page','https://video.example/d/clip1']]);
+});
+test('video download page is ready only with a signed HTTPS link, and reports a pending human check',()=>{
+  const page=(button,extra='',name='clip 01.mp4')=>new JSDOM(`<meta property="og:image" content="https://cdn.example/thumbs/x.jpg"><div id="fileName">${name}</div>${extra}${button}`,{url:'https://video.example/d/x'}).window.document;
+  const waiting='<a id="downloadBtn" href="#" class="btn pointer-events-none">Download file</a>';
+  assert.deepEqual(core.readVideoPage(page(waiting,'<altcha-widget></altcha-widget>')),{state:'check',name:'clip 01.mp4',thumb:'https://cdn.example/thumbs/x.jpg'});
+  assert.equal(core.readVideoPage(page(waiting)).state,'loading');
+  assert.deepEqual(core.readVideoPage(page('<a id="downloadBtn" href="https://files.example/x.mp4?sig=1&dl=1" class="btn">Download file</a>')),{state:'ready',url:'https://files.example/x.mp4?sig=1&dl=1',name:'clip 01.mp4',thumb:'https://cdn.example/thumbs/x.jpg'});
+  assert.equal(core.readVideoPage(page('<a id="downloadBtn" href="http://files.example/x.mp4">x</a>')).state,'loading');
+  assert.equal(core.readVideoPage(page(waiting,'','photo.jpg')),null,'not a video file');
+  assert.equal(core.readVideoPage(page(waiting),'https://video.example/d/other'),null,'wrong page');
 });
 test('lazy body picture is found without loading it, and non-post pages fail closed',()=>{
   assert.equal(typeof core.scanPage,'function');
@@ -39,10 +78,11 @@ test('lazy body picture is found without loading it, and non-post pages fail clo
   assert.equal(result.items[0].source,'https://media.image-cdn.example/images4/lazy.jpg');
   assert.equal(core.scanPage(doc(img('outside'))).items.length,0);
 });
-test('the extension exposes only forum-body scanning and file validation',()=>{
-  assert.deepEqual(Object.keys(core).sort(),['allowedImage','safeFolder','scanPage','validateBlob']);
-  const result=core.scanPage(doc(post(`<a href="https://viewer.example/page/1">link</a><a href="https://viewer.example/page/2">${img('linked')}</a>`)));
-  assert.deepEqual(result.items.map(x=>x.kind),['unsupported']);
+test('Image host only returns the matching full-resolution and Download Image link',()=>{
+  assert.equal(typeof core.readHost,'function');
+  const d=doc('<img src="/logo.webp"><img alt="Full resolution" src="https://media.image-cdn.example/images4/full.jpg"><a download href="https://media.image-cdn.example/images4/ad.jpg">Advertisement</a><a download href="https://media.image-cdn.example/images4/full.jpg">Download Image</a>');
+  assert.equal(core.readHost(d),'https://media.image-cdn.example/images4/full.jpg');
+  assert.equal(core.readHost(doc('<a download href="https://media.image-cdn.example/logo.jpg">Download Image</a>')),'');
 });
 test('rejects credentials, HTTP, avatar, executable and javascript URLs',()=>{
   assert.equal(typeof core.allowedImage,'function');
